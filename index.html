@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>⚡ এইচএসসি বাংলা ২য় পত্র - উচ্চারণ এমসিকিউ পরীক্ষা</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']]
+      },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ওয়েব অ্যাপের ফায়ারবেস কনফিগারেশন
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+      apiKey: "AIzaSyCNW7psMpQaSDE957kA3AnQAFjGNFqHrCo",
+      authDomain: "vector-7eda0.firebaseapp.com",
+      projectId: "vector-7eda0",
+      storageBucket: "vector-7eda0.firebasestorage.app",
+      messagingSenderId: "1023219851754",
+      appId: "1:1023219851754:web:8e7ec59f2bf1031b4fd293",
+      measurementId: "G-RCLPV9PMJF"
+    };
+
+    // ফায়ারবেস ইনিশিয়ালাইজেশন
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'Rudra-Bangla2nd-Pronunciation-leaderboard-MCq-V1';
+
+    let currentUser = null;
+    let userProfile = null;
+    let warningCount = 0;
+    
+    const examDuration = 1500; 
+    let totalSeconds = examDuration;
+    let timerInterval = null;
+    let userAnswers = {};
+
+    const totalQuestions = 30;
+
+    const answerKeys = {"q1":"B","q2":"D","q3":"D","q4":"B","q5":"D","q6":"B","q7":"C","q8":"B","q9":"B","q10":"D","q11":"A","q12":"C","q13":"A","q14":"A","q15":"D","q16":"D","q17":"B","q18":"D","q19":"A","q20":"C","q21":"D","q22":"B","q23":"A","q24":"C","q25":"D","q26":"B","q27":"B","q28":"C","q29":"D","q30":"D"};
+
+    function showScreen(screenId) {
+      document.getElementById('profileSetupScreen').style.display = 'none';
+      document.getElementById('examArea').style.display = 'none';
+      document.getElementById('resultArea').style.display = 'none';
+      document.getElementById(screenId).style.display = 'block';
+    }
+
+    function showModal(message) {
+      document.getElementById('modalMessage').innerText = message;
+      document.getElementById('customModal').style.display = 'flex';
+    }
+    
+    window.closeModal = function() {
+      document.getElementById('customModal').style.display = 'none';
+    };
+
+    async function getRealServerTime() {
+      try {
+        const res = await fetch('https://worldtimeapi.org/api/timezone/Asia/Dhaka');
+        if (!res.ok) throw new Error("WorldTimeAPI error");
+        const data = await res.json();
+        return new Date(data.datetime).getTime();
+      } catch (e) {
+        try {
+          if (currentUser) {
+            const timeRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'time_check');
+            await setDoc(timeRef, { lastCheck: serverTimestamp() }, { merge: true });
+            const timeSnap = await getDoc(timeRef);
+            if (timeSnap.exists() && timeSnap.data().lastCheck) {
+              return timeSnap.data().lastCheck.toDate().getTime();
+            }
+          }
+        } catch (fbErr) {
+          console.error("Firebase server time fetch error:", fbErr);
+        }
+        return null;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      onAuthStateChanged(auth, async (user) => {
+        if (user) {
+          currentUser = user;
+          await checkExistingProfile(user.uid);
+        } else {
+          try {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+            showScreen('profileSetupScreen');
+          } catch (err) {
+            console.error("Auth Error (Silent):", err);
+            showScreen('profileSetupScreen');
+          }
+        }
+      });
+
+      document.getElementById('quizForm').addEventListener('change', updateAnsweredCountAndSaveDraft);
+    });
+
+    async function updateAnsweredCountAndSaveDraft() {
+      let count = 0;
+      userAnswers = {};
+
+      for (let i = 1; i <= totalQuestions; i++) {
+        const selected = document.querySelector(`input[name="q${i}"]:checked`);
+        if (selected) {
+          count++;
+          userAnswers['q' + i] = selected.value;
+        }
+      }
+      document.getElementById('answeredBadge').innerText = `উত্তর দেওয়া হয়েছে: ${count}/${totalQuestions}`;
+
+      if (currentUser) {
+        try {
+          const draftRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'draft_answers');
+          await setDoc(draftRef, { answers: userAnswers }, { merge: true });
+        } catch (e) {
+          console.error("Draft save error", e);
+        }
+      }
+    }
+
+    async function checkExistingProfile(uid) {
+      try {
+        const profileRef = doc(db, 'artifacts', appId, 'users', uid, 'data', 'profile');
+        const profileSnap = await getDoc(profileRef);
+
+        if (profileSnap.exists()) {
+          userProfile = profileSnap.data();
+          const examRef = doc(db, 'artifacts', appId, 'users', uid, 'data', 'exam_status');
+          const examSnap = await getDoc(examRef);
+          
+          if (examSnap.exists() && examSnap.data().score !== undefined) {
+            showResultPage(examSnap.data().score);
+          } else {
+            const valid = await isExamTimeValid();
+            if (valid) {
+              await startExam();
+            } else {
+              showScreen('profileSetupScreen');
+            }
+          }
+        } else {
+          showScreen('profileSetupScreen');
+        }
+      } catch (e) {
+        console.error("Profile check error", e);
+        showScreen('profileSetupScreen');
+      }
+    }
+
+    const examStartTimeStr = "2026-09-01T22:00:00+06:00";
+    const examEndTimeStr = "2026-09-02T11:59:00+06:00";
+    const examStartTime = examStartTimeStr ? new Date(examStartTimeStr).getTime() : 0;
+    const examEndTime = examEndTimeStr ? new Date(examEndTimeStr).getTime() : null;
+
+    async function isExamTimeValid() {
+      const now = await getRealServerTime();
+
+      if (!now) {
+        showModal("⚠️ সঠিক অনলাইন সময় যাচাই করা যায়নি! অনুগ্রহ করে ইন্টারনেট কানেকশন পরীক্ষা করুন এবং ডিভাইসের সময় পরিবর্তন করবেন না।");
+        return false;
+      }
+
+      if (examStartTime && now < examStartTime) {
+        showModal("পরীক্ষা নির্ধারিত সময়ে শুরু হবে। অনুগ্রহ করে অপেক্ষা করুন!");
+        return false;
+      }
+      if (examEndTime && now > examEndTime) {
+        showModal("পরীক্ষার নির্ধারিত সময় শেষ হয়ে গেছে! আপনি আর অংশগ্রহণ করতে পারবেন না।");
+        return false;
+      }
+      return true;
+    }
+
+    window.submitProfileAndStart = async function() {
+      const valid = await isExamTimeValid();
+      if (!valid) return;
+
+      const name = document.getElementById('studentNameInput').value.trim();
+      const college = document.getElementById('collegeNameInput').value.trim();
+
+      if (!name || !college) {
+        showModal("অনুগ্রহ করে আপনার নাম ও কলেজের নাম প্রদান করুন!");
+        return;
+      }
+
+      try {
+        const profileRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'profile');
+        userProfile = { name, college };
+        await setDoc(profileRef, userProfile);
+        await startExam();
+      } catch (e) {
+        console.error(e);
+        showModal("তথ্য সংরক্ষণ করতে সমস্যা হয়েছে: " + e.message);
+      }
+    };
+
+    async function startExam() {
+      warningCount = 0;
+      userAnswers = {};
+
+      const nowTime = await getRealServerTime();
+      if (!nowTime) {
+        showModal("⚠️ সঠিক সার্ভার সময় নিশ্চিত করা যায়নি! পরীক্ষা শুরু করা সম্ভব হচ্ছে না।");
+        return;
+      }
+
+      const examRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'exam_status');
+      const examSnap = await getDoc(examRef);
+
+      let startTime;
+      if (examSnap.exists() && examSnap.data().startTime) {
+        startTime = examSnap.data().startTime.toDate().getTime();
+      } else {
+        startTime = nowTime;
+        await setDoc(examRef, { startTime: serverTimestamp() }, { merge: true });
+      }
+
+      const draftRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'draft_answers');
+      const draftSnap = await getDoc(draftRef);
+      if (draftSnap.exists()) {
+        userAnswers = draftSnap.data().answers || {};
+        for (let key in userAnswers) {
+          const val = userAnswers[key];
+          const input = document.querySelector(`input[name="${key}"][value="${val}"]`);
+          if (input) input.checked = true;
+        }
+      }
+
+      const elapsedTime = Math.floor((nowTime - startTime) / 1000);
+      totalSeconds = examDuration - elapsedTime;
+
+      // Force submit if absolute end time is near
+      if (examEndTime) {
+        const secondsUntilAbsoluteEnd = Math.floor((examEndTime - nowTime) / 1000);
+        if (secondsUntilAbsoluteEnd < totalSeconds) {
+          totalSeconds = secondsUntilAbsoluteEnd;
+        }
+      }
+
+      if (totalSeconds <= 0) {
+        await autoSubmitFromDraft();
+        return;
+      }
+
+      let count = 0;
+      for (let i = 1; i <= totalQuestions; i++) {
+        if (document.querySelector(`input[name="q${i}"]:checked`)) count++;
+      }
+      document.getElementById('answeredBadge').innerText = `উত্তর দেওয়া হয়েছে: ${count}/${totalQuestions}`;
+
+      enableAntiCheat();
+      showScreen('examArea');
+      if (window.MathJax) MathJax.typesetPromise();
+      startTimer();
+    }
+
+    function enableAntiCheat() {
+      document.onvisibilitychange = () => {
+        if (document.hidden && document.getElementById('examArea').style.display !== 'none') {
+          warningCount++;
+          document.getElementById('warningText').innerText = `ট্যাব পরিবর্তন: ${warningCount}/২`;
+          
+          if (warningCount >= 2) {
+            showModal("⚠️ সতর্কতা! একাধিকবার ট্যাব পরিবর্তন করায় পরীক্ষা স্বয়ংক্রিয়ভাবে জমা হয়েছে!");
+            submitExam(true);
+          } else {
+            showModal(`⚠️ সতর্কবার্তা (${warningCount}/২): পরীক্ষা চলাকালীন ট্যাব পরিবর্তন করা নিষেধ!`);
+          }
+        }
+      };
+    }
+
+    function startTimer() {
+      if(timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (totalSeconds <= 0) {
+          clearInterval(timerInterval);
+          showModal("সময় শেষ! আপনার খাতা জমা দেওয়া হচ্ছে।");
+          submitExam();
+          return;
+        }
+        totalSeconds--;
+        let mins = Math.floor(totalSeconds / 60);
+        let secs = totalSeconds % 60;
+        document.getElementById('timeDisplay').innerText = 
+          `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
+      }, 1000);
+    }
+
+    async function autoSubmitFromDraft() {
+      try {
+        const draftRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'draft_answers');
+        const draftSnap = await getDoc(draftRef);
+        
+        if (draftSnap.exists()) {
+          userAnswers = draftSnap.data().answers || {};
+        }
+
+        let score = 0;
+        for (let i = 1; i <= totalQuestions; i++) {
+          const qKey = 'q' + i;
+          if (userAnswers[qKey] === answerKeys[qKey]) {
+            score++;
+          }
+        }
+
+        const examRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'exam_status');
+        await setDoc(examRef, { score: score, timestamp: serverTimestamp(), autoSubmitted: true }, { merge: true });
+
+        const lbRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', currentUser.uid);
+        await setDoc(lbRef, {
+          uid: currentUser.uid,
+          name: userProfile ? userProfile.name : "পরীক্ষার্থী",
+          college: userProfile ? userProfile.college : "অজানা",
+          score: score,
+          timestamp: serverTimestamp()
+        });
+
+        showResultPage(score);
+      } catch (e) {
+        console.error("Auto Submit Error:", e);
+      }
+    }
+
+    window.submitExam = async function(isTerminated = false) {
+      if (timerInterval) clearInterval(timerInterval);
+      document.onvisibilitychange = null;
+
+      let score = 0;
+      let currentAnswers = {};
+
+      for (let i = 1; i <= totalQuestions; i++) {
+        const qKey = 'q' + i;
+        const selected = document.querySelector(`input[name="${qKey}"]:checked`);
+        currentAnswers[qKey] = selected ? selected.value : null;
+
+        if (selected && selected.value === answerKeys[qKey]) {
+          score++;
+        }
+      }
+      userAnswers = currentAnswers;
+
+      if (currentUser && userProfile) {
+        try {
+          const examRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'exam_status');
+          await setDoc(examRef, { score: score, timestamp: serverTimestamp(), terminated: isTerminated }, { merge: true });
+
+          const lbRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', currentUser.uid);
+          await setDoc(lbRef, {
+            uid: currentUser.uid,
+            name: userProfile.name,
+            college: userProfile.college,
+            score: score,
+            timestamp: serverTimestamp()
+          });
+        } catch(err) { console.error("Save Error:", err); }
+      }
+
+      showResultPage(score);
+    };
+
+    function showResultPage(score) {
+      showScreen('resultArea');
+      document.getElementById('scoreDisplayVal').innerText = score;
+      
+      loadLeaderboard();
+      renderAnswerReview();
+      
+      switchTab('leaderboard');
+    }
+
+    window.switchTab = function(tabName) {
+      if (tabName === 'leaderboard') {
+        document.getElementById('tabLbBtn').classList.add('active');
+        document.getElementById('tabReviewBtn').classList.remove('active');
+        document.getElementById('leaderboardTabContent').style.display = 'block';
+        document.getElementById('reviewTabContent').style.display = 'none';
+      } else {
+        document.getElementById('tabReviewBtn').classList.add('active');
+        document.getElementById('tabLbBtn').classList.remove('active');
+        document.getElementById('leaderboardTabContent').style.display = 'none';
+        document.getElementById('reviewTabContent').style.display = 'block';
+        if (window.MathJax) MathJax.typesetPromise();
+      }
+    };
+
+    function loadLeaderboard() {
+      const lbRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+      
+      onSnapshot(lbRef, (snapshot) => {
+        let lbData = [];
+        snapshot.forEach(doc => lbData.push(doc.data()));
+        
+        lbData.sort((a, b) => b.score - a.score);
+
+        const tbody = document.getElementById('leaderboardBody');
+        tbody.innerHTML = '';
+
+        let myRank = '-';
+
+        if(lbData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px; color:#64748b;">এখনো কেউ পরীক্ষা দেয়নি। প্রথম পরীক্ষা দিয়ে লিডারবোর্ডের শীর্ষে আসো!</td></tr>';
+            return;
+        }
+
+        lbData.forEach((row, index) => {
+          if (currentUser && row.uid === currentUser.uid) {
+            myRank = index + 1;
+          }
+
+          let tr = document.createElement('tr');
+          tr.className = (currentUser && row.uid === currentUser.uid) ? 'my-row' : '';
+          
+          let medal = "";
+          if(index === 0) medal = "🥇 ";
+          else if(index === 1) medal = "🥈 ";
+          else if(index === 2) medal = "🥉 ";
+
+          tr.innerHTML = `
+            <td style="text-align: center;"><div class="rank-badge">${medal}${index + 1}</div></td>
+            <td style="font-weight: 600;">${row.name}</td>
+            <td style="font-size: 0.85rem; color:#475569;">${row.college}</td>
+            <td class="lb-score">${row.score}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        document.getElementById('userRankVal').innerText = myRank !== '-' ? `#${myRank}` : '-';
+      }, (error) => { console.error("Leaderboard Error:", error); });
+    }
+
+    function renderAnswerReview() {
+      const reviewContainer = document.getElementById('reviewTabContent');
+      reviewContainer.innerHTML = '';
+
+      for (let i = 1; i <= totalQuestions; i++) {
+        const qKey = 'q' + i;
+        const origCard = document.getElementById(`qCard-${i}`);
+        
+        if(!origCard) continue;
+
+        const cloneCard = origCard.cloneNode(true);
+        const userAns = userAnswers[qKey];
+        const correctAns = answerKeys[qKey];
+
+        const options = cloneCard.querySelectorAll('input[type="radio"]');
+        options.forEach(input => {
+          input.disabled = true;
+          const label = input.closest('.option-label');
+          
+          if (input.value === correctAns) {
+            label.classList.add('correct-option');
+          }
+          if (userAns && input.value === userAns) {
+            input.checked = true;
+            if (userAns !== correctAns) {
+              label.classList.add('wrong-option');
+            }
+          }
+        });
+
+        const solBox = cloneCard.querySelector('.solution-notes');
+        if(solBox) solBox.style.display = 'block';
+
+        reviewContainer.appendChild(cloneCard);
+      }
+      if (window.MathJax) MathJax.typesetPromise();
+    }
+  </script>
+
+  <style>
+    :root {
+      --blue-marker: #0038a8;
+      --green-gel: #0b6623;
+      --highlight-yellow: #fff3a8;
+      --paper-bg: #fdfbf7;
+      --line-color: #e2e8f0;
+      --margin-line: #ff8585;
+      --badge-red: #d92525;
+      --bg-color: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Hind Siliguri', sans-serif; background-color: var(--bg-color); color: #0f172a; line-height: 1.6; padding: 10px; }
+    
+    .container { max-width: 900px; margin: 0 auto; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 25px rgba(0,0,0,0.08); overflow: hidden; min-height: 85vh; position: relative; }
+    
+    .header-banner { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #fff; padding: 25px 20px; text-align: center; }
+    .header-banner h1 { font-size: 1.5rem; font-weight: 700; color: #f8fafc; }
+    .header-banner p { font-size: 0.9rem; color: #cbd5e1; }
+
+    .screen-section { padding: 30px 20px; }
+    .card { max-width: 450px; margin: 20px auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 25px; background: #ffffff; box-shadow: 0 10px 25px rgba(0,0,0,0.05); text-align: center; }
+    
+    .schedule-box {
+      background: #f0f9ff;
+      border: 1px dashed #0284c7;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 20px;
+      text-align: left;
+      font-size: 0.88rem;
+      color: #0369a1;
+    }
+    .schedule-box div { font-weight: 600; margin-bottom: 4px; color: #0c4a6e; }
+
+    .form-group { margin-bottom: 16px; text-align: left; }
+    .form-group label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; color: #334155; }
+    .form-group input { width: 100%; padding: 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 0.95rem; outline: none; }
+    .form-group input:focus { border-color: var(--blue-marker); }
+    
+    .btn { padding: 12px 20px; font-size: 1rem; font-weight: 600; border-radius: 8px; cursor: pointer; border: none; width: 100%; margin-top: 10px; }
+    .btn-primary { background: var(--blue-marker); color: white; }
+
+    .timer-bar { position: fixed; top: 0; right:0; opacity:0.8; background: #ffffff; border-bottom: 2px solid var(--blue-marker); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; z-index: 90; }
+    .timer-box { font-size: 1.15rem; font-weight: 700; color: var(--badge-red); background: #fef2f2; padding: 4px 12px; border-radius: 20px; border: 1px solid #fca5a5; }
+    .warning-badge { font-size: 0.85rem; background: #fff7ed; color: #c2410c; padding: 4px 10px; border-radius: 6px; border: 1px solid #ffedd5; font-weight: 600; }
+    .answered-badge { font-size: 0.85rem; background: #eff6ff; color: #1d4ed8; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; font-weight: 700; }
+
+    .notebook-paper { background-color: var(--paper-bg); background-image: linear-gradient(var(--line-color) 1px, transparent 1px); background-size: 100% 28px; padding: 25px 20px 25px 30px; position: relative; border-left: 3px solid var(--margin-line); }
+
+    .mcq-card { background: rgba(255, 255, 255, 0.95); border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin-bottom: 20px; position: relative; }
+    .question-title { font-size: 1.05rem; font-weight: 700; color: var(--blue-marker); margin-bottom: 12px; }
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 580px) { .options-grid { grid-template-columns: 1fr; } }
+    
+    .option-label { display: flex; align-items: center; padding: 10px 12px; background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-size: 0.95rem; }
+    .option-label input { margin-right: 10px; accent-color: var(--blue-marker); transform: scale(1.1); }
+
+    .correct-option { background-color: #dcfce7 !important; border-color: #22c55e !important; color: #15803d; font-weight: bold; }
+    .wrong-option { background-color: #fee2e2 !important; border-color: #ef4444 !important; color: #b91c1c; font-weight: bold; }
+
+    .solution-notes { display: none; margin-top: 15px; padding: 14px; background: #f0fdf4; border-left: 4px solid var(--green-gel); border-radius: 0 8px 8px 0; font-family: 'Kalam', 'Hind Siliguri', cursive; color: var(--green-gel); font-size: 1rem; }
+    .solution-notes h4 { font-family: 'Hind Siliguri', sans-serif; color: var(--blue-marker); font-size: 0.95rem; margin-bottom: 4px;}
+    .highlight { background-color: var(--highlight-yellow); padding: 0 4px; border-radius: 3px; color: #000; font-weight: 600; }
+    .blue-heading { color: var(--blue-marker); font-weight: 700; }
+
+    .result-summary { background: linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%); border: 1px solid #bae6fd; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 20px; }
+    .score-badge { font-size: 2.2rem; font-weight: 800; color: var(--blue-marker); }
+
+    .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #e2e8f0; }
+    .tab-btn { flex: 1; padding: 12px; background: #f1f5f9; border: none; font-family: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; border-top-left-radius: 8px; border-top-right-radius: 8px; color: #64748b; }
+    .tab-btn.active { background: var(--blue-marker); color: white; }
+
+    .lb-container { border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: white; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f1f5f9; font-weight: 700; color: #475569; font-size: 0.85rem; }
+    tr:nth-child(even) { background-color: #f8fafc; }
+    .my-row { background-color: #fef9c3 !important; }
+    .lb-score { color: var(--blue-marker); font-weight: 700; font-size: 1.1rem; text-align: center;}
+    .rank-badge { display: inline-block; background: #e2e8f0; padding: 2px 8px; border-radius: 12px; font-weight: bold; font-size: 0.85rem; }
+
+    .footer-notice { 
+      text-align: center; 
+      padding: 16px 20px; 
+      background: linear-gradient(135deg, #090a0f 0%, #171922 50%, #050608 100%); 
+      color: #e2e8f0; 
+      font-size: 0.9rem; 
+      font-weight: 600; 
+      border-top: 2px solid #d4af37;
+      box-shadow: inset 0 1px 3px rgba(255, 215, 0, 0.15);
+      letter-spacing: 0.5px;
+    }
+    .golden-text {
+      background: linear-gradient(135deg, #bf953f 0%, #fcf6ba 25%, #b38728 50%, #fbf5b7 75%, #aa771c 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 800;
+      font-size: 1.05rem;
+      display: inline-block;
+      text-shadow: 0 0 12px rgba(212, 175, 55, 0.3);
+    }
+
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.75); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+    .modal-content { background: white; padding: 25px; border-radius: 12px; max-width: 380px; text-align: center; width: 90%; }
+  </style>
+</head>
+<body>
+  
+  <!-- অ্যালার্ট মোডাল -->
+  <div class="modal-overlay" id="customModal">
+    <div class="modal-content">
+      <div style="font-size: 2rem; margin-bottom: 10px;">🔔</div>
+      <p id="modalMessage" style="margin-bottom: 20px; font-weight: 600; font-size: 0.95rem; color: #334155;"></p>
+      <button class="btn btn-primary" onclick="closeModal()">ঠিক আছে</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="header-banner">
+      <h1>⚡ এইচএসসি বাংলা ২য় পত্র - উচ্চারণ এমসিকিউ পরীক্ষা</h1>
+      <p>৩০টি গুরুত্বপূর্ণ এমসিকিউ পরীক্ষা (২৫মিনিট) ও লাইভ লিডারবোর্ড</p>
+    </div>
+    
+    <!-- ১. নাম ও কলেজ ইনপুট স্ক্রিন -->
+    <div id="profileSetupScreen" class="screen-section">
+      <div class="card">
+        <h3 style="color: var(--blue-marker); margin-bottom: 8px;">পরীক্ষার্থীর তথ্য</h3>
+        <p style="margin-bottom: 15px; color: #64748b; font-size: 0.85rem;">লিডারবোর্ডের জন্য আপনার সঠিক নাম ও কলেজের নাম দিন.</p>
+        
+        <!-- পরীক্ষা শুরু ও শেষ সময়সূচি -->
+        
+        <div class="schedule-box">
+          <div>📅 পরীক্ষার সময়সূচি:</div>
+          • <strong>পরীক্ষা শুরু:</strong> ০১ সেপ্টেম্বর ২০২৬, রাত ১০:০০ টা<br>
+          • <strong>পরীক্ষা শেষ:</strong> ০২ সেপ্টেম্বর ২০২৬, সকাল ১১:৫৯ টা<br>
+          • <strong>সময়সীমা:</strong> ২৫ মিনিট (৩০টি প্রশ্ন)
+        </div>
+
+        <div class="form-group">
+          <label>পরীক্ষার্থীর নাম:</label>
+          <input type="text" id="studentNameInput" placeholder="পূর্ণ নাম লিখুন" />
+        </div>
+        <div class="form-group">
+          <label>কলেজের নাম:</label>
+          <input type="text" id="collegeNameInput" placeholder="কলেজের নাম লিখুন" />
+        </div>
+        <button class="btn btn-primary" onclick="submitProfileAndStart()">পরীক্ষা শুরু করুন 🚀</button>
+      </div>
+    </div>
+    
+    <!-- ২. পরীক্ষা নেওয়ার স্ক্রিন -->
+    <div id="examArea" style="display: none; background: #f8fafc;">
+      <div class="timer-bar">
+        <div class="answered-badge" id="answeredBadge">উত্তর দেওয়া হয়েছে: 0/30</div>
+        <div class="warning-badge" id="warningText">ট্যাব পরিবর্তন: 0/২</div>
+        <div class="timer-box" id="timeDisplay">25:00</div>
+      </div>
+      
+      <div class="notebook-paper">
+        <form id="quizForm">
+          <div class="mcq-card" id="qCard-1">
+            <div class="question-title">০১. ‘ব্রাহ্মণ’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q1" value="A"> (ক) ব্রাম্‌হোনো</label>
+              <label class="option-label"><input type="radio" name="q1" value="B"> (খ) ব্রাম্‌হোন্‌</label>
+              <label class="option-label"><input type="radio" name="q1" value="C"> (গ) ব্রাম্‌হন্‌</label>
+              <label class="option-label"><input type="radio" name="q1" value="D"> (ঘ) ব্রাহ্মোন্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-2">
+            <div class="question-title">০২. অনিঃশেষ’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q2" value="A"> (ক) অনিশ্‌শেষ্‌</label>
+              <label class="option-label"><input type="radio" name="q2" value="B"> (খ) অনিশ্‌শেষ্‌</label>
+              <label class="option-label"><input type="radio" name="q2" value="C"> (গ) অনিশ্‌শেশ</label>
+              <label class="option-label"><input type="radio" name="q2" value="D"> (ঘ) অনিশ্‌শেশ্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-3">
+            <div class="question-title">০৩. গ্রীষ্মকাল’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q3" value="A"> (ক) গ্রিশ্‌শোঁকাল</label>
+              <label class="option-label"><input type="radio" name="q3" value="B"> (খ) গ্রি শ্শোঁ কাল্‌</label>
+              <label class="option-label"><input type="radio" name="q3" value="C"> (গ) গৃশ্‌শোঁকাল্‌</label>
+              <label class="option-label"><input type="radio" name="q3" value="D"> (ঘ) গ্রি শ্‌ শোঁ কাল্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-4">
+            <div class="question-title">০৪. দ্রষ্টব্য’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q4" value="A"> (ক) দ্রো শ্‌ টোববো</label>
+              <label class="option-label"><input type="radio" name="q4" value="B"> (খ) দ্রো শ্‌ টো ব্‌ বো</label>
+              <label class="option-label"><input type="radio" name="q4" value="C"> (গ) দ্রষ্টব্‌বো</label>
+              <label class="option-label"><input type="radio" name="q4" value="D"> (ঘ) দ্রোশ্‌টব্‌বো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-5">
+            <div class="question-title">০৫. নদী’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q5" value="A"> (ক) নোদি</label>
+              <label class="option-label"><input type="radio" name="q5" value="B"> (খ) নদী</label>
+              <label class="option-label"><input type="radio" name="q5" value="C"> (গ) নদি</label>
+              <label class="option-label"><input type="radio" name="q5" value="D"> (ঘ) নোদী</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-6">
+            <div class="question-title">০৬. 'প্রায়শ্চিত্ত’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q6" value="A"> (ক) প্রা য়ো শ্‌চিত্‌তো </label>
+              <label class="option-label"><input type="radio" name="q6" value="B"> (খ) প্রা য়ো শ্‌ চিত্‌ তো</label>
+              <label class="option-label"><input type="radio" name="q6" value="C"> (গ) প্রায়শ্‌চিত্‌তো</label>
+              <label class="option-label"><input type="radio" name="q6" value="D"> (ঘ) প্রায়োশ্‌চিত্‌তো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-7">
+            <div class="question-title">০৭. ‘পুনঃপুন’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q7" value="A"> (ক) পুনোপুনো</label>
+              <label class="option-label"><input type="radio" name="q7" value="B"> (খ) পুনঃপুনো</label>
+              <label class="option-label"><input type="radio" name="q7" value="C"> (গ) পুনোপ্‌ পুনো</label>
+              <label class="option-label"><input type="radio" name="q7" value="D"> (ঘ) পুনঃপুন্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(গ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-8">
+            <div class="question-title">০৮. ‘প্রেতাত্মা’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q8" value="A"> (ক) প্রেতাৎ তাঁ </label>
+              <label class="option-label"><input type="radio" name="q8" value="B"> (খ) প্রেতা ত্‌ তাঁ</label>
+              <label class="option-label"><input type="radio" name="q8" value="C"> (গ) প্রেতাত্‌মা</label>
+              <label class="option-label"><input type="radio" name="q8" value="D"> (ঘ) প্রেতা ত্‌ তা </label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-9">
+            <div class="question-title">০৯. প্রজ্ঞা’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q9" value="A"> (ক) প্রগ্‌গা </label>
+              <label class="option-label"><input type="radio" name="q9" value="B"> (খ) প্রোগ্‌গাঁ</label>
+              <label class="option-label"><input type="radio" name="q9" value="C"> (গ) প্রোগ্‌গা</label>
+              <label class="option-label"><input type="radio" name="q9" value="D"> (ঘ) প্রগ্‌গাঁ</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-10">
+            <div class="question-title">১০. ‘ঐশ্বর্য’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q10" value="A"> (ক) ঐশ্‌শোর্‌জো </label>
+              <label class="option-label"><input type="radio" name="q10" value="B"> (খ) ওইশ্‌শর্‌জো</label>
+              <label class="option-label"><input type="radio" name="q10" value="C"> (গ) ওইশ্‌শোর্‌জো্‌</label>
+              <label class="option-label"><input type="radio" name="q10" value="D"> (ঘ) ওইশ্‌শোর্‌জো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-11">
+            <div class="question-title">১১. ‘বিহ্বল’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q11" value="A"> (ক) বিউভল্‌</label>
+              <label class="option-label"><input type="radio" name="q11" value="B"> (খ) বিহ্‌বল্‌</label>
+              <label class="option-label"><input type="radio" name="q11" value="C"> (গ) বিহ্‌ভল্‌</label>
+              <label class="option-label"><input type="radio" name="q11" value="D"> (ঘ) বিউহ্‌ভল্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ক)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-12">
+            <div class="question-title">১২. ‘অহ্ন’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q12" value="A"> (ক) অহ্‌নো</label>
+              <label class="option-label"><input type="radio" name="q12" value="B"> (খ) অহ্‌ন</label>
+              <label class="option-label"><input type="radio" name="q12" value="C"> (গ) অন্‌হো</label>
+              <label class="option-label"><input type="radio" name="q12" value="D"> (ঘ) অন্‌হ্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(গ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-13">
+            <div class="question-title">১৩. ‘বিদ্বান’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q13" value="A"> (ক) বিদ্‌দান্‌ </label>
+              <label class="option-label"><input type="radio" name="q13" value="B"> (খ) বিদ্বান্‌</label>
+              <label class="option-label"><input type="radio" name="q13" value="C"> (গ) বিদ্‌দোন্‌</label>
+              <label class="option-label"><input type="radio" name="q13" value="D"> (ঘ) বিদ্‌বান্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ক)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-14">
+            <div class="question-title">১৪. ‘পথ-বাসী’ শব্দযুগলের শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q14" value="A"> (ক) পথো-বাশি</label>
+              <label class="option-label"><input type="radio" name="q14" value="B"> (খ) পথ্‌বাশি</label>
+              <label class="option-label"><input type="radio" name="q14" value="C"> (গ)  পথো-বাশী</label>
+              <label class="option-label"><input type="radio" name="q14" value="D"> (ঘ) পথ্‌বাসী</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ক)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-15">
+            <div class="question-title">১৫. ‘শ্রদ্ধাস্পদ’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q15" value="A"> (ক) স্রদ্ধাস্‌পদ্‌ </label>
+              <label class="option-label"><input type="radio" name="q15" value="B"> (খ) শ্রোদ্‌ধাস্‌পদ্‌</label>
+              <label class="option-label"><input type="radio" name="q15" value="C"> (গ) শ্রোদ্‌ধাশ্‌পদ্‌</label>
+              <label class="option-label"><input type="radio" name="q15" value="D"> (ঘ) স্রোদ্‌ধাশ্‌পদ্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-16">
+            <div class="question-title">১৬. ‘স্মর্তব্য’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q16" value="A"> (ক) শঁর্‌তোব্‌ব</label>
+              <label class="option-label"><input type="radio" name="q16" value="B"> (খ) স্মর্‌তোব্‌বো</label>
+              <label class="option-label"><input type="radio" name="q16" value="C"> (গ) শঁর্‌তব্‌বো</label>
+              <label class="option-label"><input type="radio" name="q16" value="D"> (ঘ) শঁর্‌তোব্‌বো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-17">
+            <div class="question-title">১৭. ‘সমন্বয়’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q17" value="A"> (ক) শমোন্‌নয়</label>
+              <label class="option-label"><input type="radio" name="q17" value="B"> (খ) শমোন্‌নয়্‌</label>
+              <label class="option-label"><input type="radio" name="q17" value="C"> (গ) সমোন্‌নয়্‌</label>
+              <label class="option-label"><input type="radio" name="q17" value="D"> (ঘ) শমন্‌নয়্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-18">
+            <div class="question-title">১৮. ‘রাষ্ট্রপতি’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q18" value="A"> (ক) রাশ্‌ট্রোপতি</label>
+              <label class="option-label"><input type="radio" name="q18" value="B"> (খ) রাষ্ট্রোপোতি</label>
+              <label class="option-label"><input type="radio" name="q18" value="C"> (গ) রাশ্‌ট্রপোতি</label>
+              <label class="option-label"><input type="radio" name="q18" value="D"> (ঘ) রাশ্‌ট্রোপোতি</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-19">
+            <div class="question-title">১৯. ‘চক্ষুষ্মান’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q19" value="A"> (ক) চোক্‌খুশ্‌মান্‌</label>
+              <label class="option-label"><input type="radio" name="q19" value="B"> (খ) চোক্‌খুস্‌মান্‌</label>
+              <label class="option-label"><input type="radio" name="q19" value="C"> (গ) চক্ষুশ্‌মান্‌</label>
+              <label class="option-label"><input type="radio" name="q19" value="D"> (ঘ) চোক্‌খুশ্‌মোন্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ক)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-20">
+            <div class="question-title">২০. ‘ঔপন্যাসিক’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q20" value="A"> (ক) ওউপন্‌নাশিক্‌</label>
+              <label class="option-label"><input type="radio" name="q20" value="B"> (খ) ঔপোন্‌নাশিক্‌</label>
+              <label class="option-label"><input type="radio" name="q20" value="C"> (গ) ওউপোন্‌নাশিক্‌</label>
+              <label class="option-label"><input type="radio" name="q20" value="D"> (ঘ) ওপোন্‌নাশিক্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(গ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-21">
+            <div class="question-title">২১. ‘হিংস্র’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q21" value="A"> (ক) হিং্স্রো</label>
+              <label class="option-label"><input type="radio" name="q21" value="B"> (খ) হিঙ্‌স্‌স্রো</label>
+              <label class="option-label"><input type="radio" name="q21" value="C"> (গ) হিংস্‌রো</label>
+              <label class="option-label"><input type="radio" name="q21" value="D"> (ঘ) হিঙ্‌স্‌রো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-22">
+            <div class="question-title">২২. ‘হৃদয়’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q22" value="A"> (ক) হৃয়দয়্‌</label>
+              <label class="option-label"><input type="radio" name="q22" value="B"> (খ) হৃদয়্‌</label>
+              <label class="option-label"><input type="radio" name="q22" value="C"> (গ) হৃোদ্‌দয়্‌</label>
+              <label class="option-label"><input type="radio" name="q22" value="D"> (ঘ) হৃওদয়্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-23">
+            <div class="question-title">২৩. ‘হিতৈষী’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q23" value="A"> (ক) হিতোইশি</label>
+              <label class="option-label"><input type="radio" name="q23" value="B"> (খ) হিতোইশী</label>
+              <label class="option-label"><input type="radio" name="q23" value="C"> (গ) হিতইশি</label>
+              <label class="option-label"><input type="radio" name="q23" value="D"> (ঘ) হিতৈশী</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ক)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-24">
+            <div class="question-title">২৪. ‘প্রতিজ্ঞা’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q24" value="A"> (ক) প্রোতিজ্‌গাঁ</label>
+              <label class="option-label"><input type="radio" name="q24" value="B"> (খ) প্রতিগ্‌গাঁ</label>
+              <label class="option-label"><input type="radio" name="q24" value="C"> (গ) প্রোতিগ্‌গাঁ</label>
+              <label class="option-label"><input type="radio" name="q24" value="D"> (ঘ) প্রোতিগ্‌গা</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(গ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-25">
+            <div class="question-title">২৫. ‘অপরিণামদর্শী’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q25" value="A"> (ক)  অপোরিণাম্‌দোর্‌শি</label>
+              <label class="option-label"><input type="radio" name="q25" value="B"> (খ) অপরিনাম্‌দোর্‌শী</label>
+              <label class="option-label"><input type="radio" name="q25" value="C"> (গ) অপোরিনাম্‌দর্শি</label>
+              <label class="option-label"><input type="radio" name="q25" value="D"> (ঘ) অপোরিনাম্‌দোর্‌শি</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-26">
+            <div class="question-title">২৬. ‘কবি’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q26" value="A"> (ক) কবী</label>
+              <label class="option-label"><input type="radio" name="q26" value="B"> (খ) কোবি</label>
+              <label class="option-label"><input type="radio" name="q26" value="C"> (গ) কবি</label>
+              <label class="option-label"><input type="radio" name="q26" value="D"> (ঘ) কোবী</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-27">
+            <div class="question-title">২৭. ‘প্রধান’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q27" value="A"> (ক) প্রধান্‌</label>
+              <label class="option-label"><input type="radio" name="q27" value="B"> (খ) প্রোধান্</label>
+              <label class="option-label"><input type="radio" name="q27" value="C"> (গ) প্রোধান</label>
+              <label class="option-label"><input type="radio" name="q27" value="D"> (ঘ) প্রধোন্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(খ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-28">
+            <div class="question-title">২৮. ‘উল্লাস’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q28" value="A"> (ক) উলাশ্‌</label>
+              <label class="option-label"><input type="radio" name="q28" value="B"> (খ) উল্‌লাশ</label>
+              <label class="option-label"><input type="radio" name="q28" value="C"> (গ) উল্ লাশ্</label>
+              <label class="option-label"><input type="radio" name="q28" value="D"> (ঘ) উল্লাশ্‌</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(গ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-29">
+            <div class="question-title">২৯. ‘অদ্য’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q29" value="A"> (ক) অদ্‌দো </label>
+              <label class="option-label"><input type="radio" name="q29" value="B"> (খ) ওদ্‌দ</label>
+              <label class="option-label"><input type="radio" name="q29" value="C"> (গ) অদ্‌দ</label>
+              <label class="option-label"><input type="radio" name="q29" value="D"> (ঘ) ওদ্‌দো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        
+          <div class="mcq-card" id="qCard-30">
+            <div class="question-title">৩০. ‘আশ্চর্য’ শব্দটির শুদ্ধ উচ্চারণ কোনটি?</div>
+            <div class="options-grid">
+              <label class="option-label"><input type="radio" name="q30" value="A"> (ক) আস্‌চোর্‌জো </label>
+              <label class="option-label"><input type="radio" name="q30" value="B"> (খ) আশ্‌চর্‌জো</label>
+              <label class="option-label"><input type="radio" name="q30" value="C"> (গ) আশ্‌চোর্‌জো্‌</label>
+              <label class="option-label"><input type="radio" name="q30" value="D"> (ঘ) আশ্‌চোর্‌জো</label>
+            </div>
+            <div class="solution-notes">
+              <h4>ব্যাখ্যা ও সমাধান:</h4>
+              • <span class="blue-heading">সঠিক উত্তর:</span> <span class="highlight">(ঘ)</span><br/> 
+            </div>
+          </div>
+        </form>
+      </div>
+      
+      <div style="padding: 20px; text-align: center; background: #fff; border-top: 1px solid #e2e8f0;">
+        <button type="button" class="btn btn-primary" style="max-width: 300px; font-size: 1.1rem; border-radius: 30px; padding: 14px;" onclick="submitExam()">পরীক্ষা জমা দিন</button>
+      </div>
+    </div>
+    
+    <!-- ৩. ফলাফল ও রিভিউ স্ক্রিন -->
+    <div id="resultArea" class="screen-section" style="display: none;">
+      <div class="result-summary">
+        <h3 style="color: #0f172a; margin-bottom: 5px;">পরীক্ষা সম্পন্ন ও ফলাফল সংরক্ষিত হয়েছে!</h3>
+        <p style="color: #64748b; font-size: 0.9rem;">আপনার প্রাপ্ত নম্বর:</p>
+        <div class="score-badge"><span id="scoreDisplayVal">0</span> <span style="font-size: 1.2rem; color: #64748b;">/ 30</span></div>
+        <p style="font-size: 0.9rem; font-weight: 600; color: #0038a8; margin-top: 5px;">আপনার অবস্থান: <span id="userRankVal">-</span></p>
+      </div>
+      
+      <div class="nav-tabs">
+        <button id="tabLbBtn" class="tab-btn active" onclick="switchTab('leaderboard')">🏆 লিডারবোর্ড</button>
+        <button id="tabReviewBtn" class="tab-btn" onclick="switchTab('review')">📝 উত্তর পর্যালোচনা</button>
+      </div>
+      
+      <div id="leaderboardTabContent">
+        <div class="lb-container">
+          <table>
+            <thead><tr><th style="width: 70px; text-align: center;">র‍্যাংক</th><th>নাম</th><th>কলেজ</th><th style="text-align: center;">নম্বর</th></tr></thead>
+            <tbody id="leaderboardBody"></tbody>
+          </table>
+        </div>
+      </div>
+      
+      <div id="reviewTabContent" class="notebook-paper" style="display: none;"></div>
+    </div>
+    
+    <div class="footer-notice">
+      <span class="golden-text">Developed by Rimit</span> <br>
+      <span class="golden-text">Exam Question: Made by Rudra⚡</span>
+    </div>
+  </div>
+</body>
+</html>
+  
